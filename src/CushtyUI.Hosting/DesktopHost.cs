@@ -5,6 +5,7 @@ using CushtyUI.Diagnostics;
 using CushtyUI.Imaging;
 using CushtyUI.Motion;
 using CushtyUI.Platform;
+using CushtyUI.Platform.Cocoa;
 using CushtyUI.Platform.Linux;
 using CushtyUI.Text.FreeType;
 
@@ -131,6 +132,8 @@ public static class DesktopHost
         LaunchTimeline.Mark("portal");
         UseDesktopsButtonLayout(mainOptions, preferences);
 
+        // The first render runs before the loop, whose batches have a pool each (DesktopLoop.Batch).
+        nint pool = DesktopPlatform.UsesCocoa ? Objc.PoolPush() : 0;
         using var windows = new DesktopWindows(options, clock, fonts, shaper) { Preferences = preferences };
         var mainHandle = new AppWindow(app, mainOptions, null, windows) { IsOpen = true };
         DesktopWindow main;
@@ -167,6 +170,11 @@ public static class DesktopHost
         DesktopWindows.ShowAsAsked(main);
         LaunchTimeline.Mark("shown");
         LaunchTimeline.Close();
+        if (DesktopPlatform.UsesCocoa)
+        {
+            Objc.PoolPop(pool);
+        }
+
         loop.Run();
 
         ImageSource.Loaded -= windows.WakeAny;

@@ -220,6 +220,9 @@ internal sealed class DesktopLoop : IDisposable
     // handles just the one event, leaving the queue, whose events may describe a size the window no longer has.
     private void Batch(bool got, PlatformEvent platformEvent, bool poll = true)
     {
+        // AppKit's calls leave objects for the thread's pool to let go of, and only the wait has one of its own
+        // (CocoaApp.PumpOne): without this, what a batch autoreleased, a closed web page too, lived as long as the app.
+        nint pool = DesktopPlatform.UsesCocoa ? Objc.PoolPush() : 0;
         while (got)
         {
             Handle(in platformEvent);
@@ -262,6 +265,11 @@ internal sealed class DesktopLoop : IDisposable
         if (ResizeTrace.Enabled && got)
         {
             ResizeTrace.Log("main", "committed");
+        }
+
+        if (DesktopPlatform.UsesCocoa)
+        {
+            Objc.PoolPop(pool);
         }
     }
 

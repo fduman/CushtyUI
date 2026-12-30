@@ -13,7 +13,7 @@ internal static class MainThreadVideo
     [ModuleInitializer]
     internal static void Start()
     {
-        if (!OperatingSystem.IsMacOS())
+        if (!OperatingSystem.IsMacOS() || MainThreadCase.Asked != null)
         {
             return;
         }
