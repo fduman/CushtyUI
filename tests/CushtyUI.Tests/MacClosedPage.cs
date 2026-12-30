@@ -8,7 +8,7 @@ namespace CushtyUI.Tests;
 
 /// <summary>
 /// Shows a web page and closes it, twice: the first is in the app's first render, before its loop runs, the second in
-/// a batch of the loop's. Says after each whether the app still holds it.
+/// a batch of the loop's. Says after each what of it the app still holds.
 /// </summary>
 [SupportedOSPlatform("macos")]
 internal sealed partial class ClosedPageApp : App
@@ -46,16 +46,18 @@ internal sealed partial class ClosedPageApp : App
             WebViewState page = _page;
             bool ran = await Within(() => page.Status == WebViewStatus.Running);
             await Task.Delay(DrawnMs);
-            WeakObject view = MacClosedPage.Find();
-            bool shown = ran && view.IsAlive;
+            (WeakObject view, WeakObject layer) = MacClosedPage.Find();
+            bool shown = ran && view.IsAlive && layer.IsAlive;
             _page = null;
             page.Dispose();
-            bool gone = await Within(() => !view.IsAlive);
-            Console.WriteLine($"round {round}: shown {shown}, page {(gone ? "gone" : "kept")}");
+            await Within(() => !view.IsAlive && !layer.IsAlive);
+            Console.WriteLine($"round {round}: shown {shown}, page {Fate(view)}, layer over it {Fate(layer)}");
         }
 
         Quit();
     }
+
+    private static string Fate(WeakObject watched) => watched.IsAlive ? "kept" : "gone";
 
     private static async Task<bool> Within(Func<bool> done)
     {
@@ -122,21 +124,25 @@ internal static class MacClosedPage
         return printed;
     }
 
-    /// <summary>The page's view, found in the app's window.</summary>
-    internal static WeakObject Find()
+    /// <summary>The page's view and the layer the window draws over it, found in the app's window.</summary>
+    internal static (WeakObject View, WeakObject Layer) Find()
     {
         nint pool = Objc.PoolPush();
         nint app = Objc.Send(Objc.Class("NSApplication"), Objc.Sel("sharedApplication"));
         nint windows = Objc.Send(app, Objc.Sel("windows"));
-        nint view = 0;
+        nint view = 0, layer = 0;
         for (nint i = 0; i < Objc.Send(windows, Sels.Count); i++)
         {
             nint content = Objc.Send(Objc.Send(windows, Sels.ObjectAtIndex, i), Objc.Sel("contentView"));
-            nint clip = ChildOf(content, "CushtyWebClip");
-            view = clip == 0 ? view : ChildOf(clip, "WKWebView");
+            nint over = ChildOf(content, "CushtyOverPages");
+            if (over != 0)
+            {
+                view = ChildOf(ChildOf(content, "CushtyWebClip"), "WKWebView");
+                layer = Objc.Send(over, Objc.Sel("layer"));
+            }
         }
 
-        var found = new WeakObject(view);
+        var found = (new WeakObject(view), new WeakObject(layer));
         Objc.PoolPop(pool);
         return found;
     }

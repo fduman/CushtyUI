@@ -14,8 +14,9 @@ internal sealed unsafe class CocoaLayers : WindowLayers
 {
     private static nint s_overClass;
 
-    private readonly nint _over; // the view over the pages, backed by the layer drawn into
     private readonly nint _overLayer;
+    private readonly Lock _letGo = new(); // the last page goes on the main thread, the renderer attaches on its own
+    private nint _over; // the view over the pages, backed by the layer drawn into; 0 once the last page went
     private int _views;
 
     private CocoaLayers(CocoaWindow window) : base(window.Layer)
@@ -53,33 +54,48 @@ internal sealed unsafe class CocoaLayers : WindowLayers
     {
         if (_views++ == 0)
         {
-            Objc.Call(_over, Objc.Sel("setHidden:"), 0);
             Open();
         }
     }
 
-    /// <summary>A page went: with the last, the window is drawn into its own layer alone again.</summary>
-    public void RemoveView()
+    /// <summary>
+    /// A page went: with the last, the window is drawn into its own layer alone again, and the layer over the pages
+    /// goes, with its drawables of the window's size. True then: the next page needs layers made again.
+    /// </summary>
+    public bool RemoveView()
     {
-        if (--_views == 0)
+        if (--_views > 0)
         {
-            Close();
-            Objc.Call(_over, Objc.Sel("setHidden:"), 1);
+            return false;
         }
+
+        Close();
+        Objc.Call(_over, Objc.Sel("removeFromSuperview"));
+        lock (_letGo)
+        {
+            Objc.Release(ref _over);
+        }
+
+        return true;
     }
 
     /// <summary>The window moved to a screen of another scale.</summary>
     public void Scaled(float scale) => Objc.Call(_overLayer, Objc.Sel("setContentsScale:"), (double)scale);
 
     /// <summary>
-    /// The layer over the views, for the renderer to set up and draw into; the window's own stays under.
+    /// The layer over the views, for the renderer to set up and draw into; the window's own stays under. Retained:
+    /// the renderer releases it once it finds the layers closed.
     /// </summary>
     public override bool Attach(
         nint factory, nint device, uint width, uint height, int format, uint flags, out nint under, out nint over)
     {
         under = 0;
-        over = _overLayer;
-        return true;
+        lock (_letGo)
+        {
+            over = _over == 0 ? 0 : Objc.Retain(_overLayer);
+        }
+
+        return over != 0;
     }
 
     public override void Detach()
@@ -111,7 +127,7 @@ internal sealed unsafe class CocoaLayers : WindowLayers
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
     private static nint MakeBackingLayer(nint self, nint selector) =>
-        Objc.Retain(Objc.Send(Objc.Class("CAMetalLayer"), Objc.Sel("layer")));
+        Objc.Send(Objc.Class("CAMetalLayer"), Objc.Sel("layer")); // autoreleased, as the view expects: it retains it
 
     [System.Runtime.InteropServices.UnmanagedCallersOnly]
     private static byte Yes(nint self, nint selector) => 1;

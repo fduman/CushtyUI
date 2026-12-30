@@ -258,6 +258,10 @@ internal sealed unsafe partial class MetalRenderer
         }
 
         ReleaseDrawable();
+        _windowLayers = null; // attached to again, if they are still open, by the next device
+        ObjC.Release(ref _overLayer);
+        ObjC.Release(ref _overDrawable);
+        _overTexture = 0;
         _surfaces?.Dispose();
         ObjC.Release(ref _targetTexture);
         ObjC.Release(ref _sceneTexture);

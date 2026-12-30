@@ -56,8 +56,8 @@ internal sealed unsafe partial class MetalRenderer
         {
             if (renderer._windowLayers is { IsOpen: false })
             {
-                renderer._windowLayers = null; // its last view went, and the layer over the views is hidden with it
-                renderer._overLayer = 0;
+                renderer._windowLayers = null; // its last view went, and the layer over the views with it
+                ObjC.Release(ref renderer._overLayer);
                 renderer._overShown = false;
             }
 

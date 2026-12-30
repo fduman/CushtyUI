@@ -440,7 +440,11 @@ internal sealed unsafe partial class CocoaWebView : IWebView
         Objc.Call(_webView, Sel("stopLoading"));
         GiveTrackingBack();
         Objc.Call(_clip, Sel("removeFromSuperview"));
-        _window.Layers?.RemoveView();
+        if (_window.Layers?.RemoveView() == true)
+        {
+            _window.Layers = null;
+        }
+
         ByObject.Remove(_delegate);
         ByObject.Remove(_webView);
         ByObject.Remove(_clip);
