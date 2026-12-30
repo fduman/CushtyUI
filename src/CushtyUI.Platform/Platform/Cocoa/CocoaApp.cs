@@ -99,6 +99,8 @@ internal static unsafe class CocoaApp
             Pending.Enqueue(new PlatformEvent { Kind = PlatformEventKind.CloseRequested, WindowId = window.Id });
         }
 
+        // Quit from the Dock's menu is heard inside the wait, as the theme is: end it for the windows to be asked.
+        WakeFromAnyThread();
         const nint Cancel = 0; // NSTerminateCancel: the app closes its windows and returns from Main itself
         return Cancel;
     }

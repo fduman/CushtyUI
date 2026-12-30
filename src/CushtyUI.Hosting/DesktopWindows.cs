@@ -414,7 +414,20 @@ internal sealed class DesktopWindows(
         }
     }
 
-    void IWindowSystem.Wake() => _wake = true;
+    /// <summary>
+    /// The loop is in its wait, no batch running. The system may still call the app there, on its own thread (a
+    /// notification or a timer of AppKit's), and a wake asked for then has to end the wait, whose timeout is chosen.
+    /// </summary>
+    public bool Waiting { get; set; }
+
+    void IWindowSystem.Wake()
+    {
+        _wake = true;
+        if (Waiting)
+        {
+            WakeAny();
+        }
+    }
 
     void IWindowSystem.Raise(AppWindow window) => Find(window)?.Window.Raise();
 

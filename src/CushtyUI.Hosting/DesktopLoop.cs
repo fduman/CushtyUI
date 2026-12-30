@@ -146,7 +146,10 @@ internal sealed class DesktopLoop : IDisposable
                 processBase = GC.GetTotalAllocatedBytes(precise: true);
             }
 
-            bool got = DesktopPlatform.WaitAny(out PlatformEvent platformEvent, NextTimeoutMs());
+            int timeout = NextTimeoutMs();
+            _windows.Waiting = true;
+            bool got = DesktopPlatform.WaitAny(out PlatformEvent platformEvent, timeout);
+            _windows.Waiting = false;
             if (ResizeTrace.Enabled && got && platformEvent.Kind == PlatformEventKind.Resized)
             {
                 ResizeTrace.Log("main", "woke with a resize");
@@ -220,6 +223,8 @@ internal sealed class DesktopLoop : IDisposable
     // handles just the one event, leaving the queue, whose events may describe a size the window no longer has.
     private void Batch(bool got, PlatformEvent platformEvent, bool poll = true)
     {
+        bool insideWait = _windows.Waiting; // a size loop's batch
+        _windows.Waiting = false;
         while (got)
         {
             Handle(in platformEvent);
@@ -263,6 +268,8 @@ internal sealed class DesktopLoop : IDisposable
         {
             ResizeTrace.Log("main", "committed");
         }
+
+        _windows.Waiting = insideWait;
     }
 
     private void Handle(in PlatformEvent platformEvent)
