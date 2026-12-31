@@ -17,6 +17,7 @@ internal static partial class MacCases
             nameof(SecondWindowApp) => new SecondWindowApp(),
             nameof(TerminatedApp) => new TerminatedApp(),
             nameof(BackgroundApp) => new BackgroundApp(),
+            nameof(PageAsksApp) => new PageAsksApp(),
             nameof(MinimizedApp) => new MinimizedApp(),
             nameof(FileDialogApp) => new FileDialogApp(),
             nameof(LockedApp) => new LockedApp(),
@@ -84,6 +85,33 @@ internal static partial class MacCases
                 Invalidate();
             }
 
+            Quit();
+        }
+    }
+
+    // A page whose script says something, then asks something, each answered OK.
+    private sealed partial class PageAsksApp : CaseApp
+    {
+        private readonly WebViewState _page = new();
+
+        public PageAsksApp()
+        {
+            _page.ShowHtml("<p>A page</p>");
+            Post(AskCommand);
+        }
+
+        public override string Answer() => _page.Title;
+
+        protected override void Render() => WebView(_page).Width(300).Height(200);
+
+        [Command]
+        private async void Ask()
+        {
+            await Task.Delay(2000);
+            MacObject.AgreeToDialog(1);
+            MacObject.AgreeToDialog(2);
+            _page.RunScript("alert('Saved'); document.title = 'answered ' + confirm('Go on?')");
+            await Task.Delay(4000);
             Quit();
         }
     }

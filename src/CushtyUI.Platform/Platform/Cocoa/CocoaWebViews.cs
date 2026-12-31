@@ -13,8 +13,9 @@ namespace CushtyUI.Platform.Cocoa;
 /// the window's key view loop.</para>
 /// <para>What a Mac's WebKit can't do: mute a page or say whether it plays sound (no public call), ask the app for
 /// the location, notifications or reading the clipboard (location and notifications are refused, the clipboard is the
-/// engine's own paste prompt), or say which of the matches Find shows (its count is the page's text, read by a
-/// script). The page's rounded corners, fade and move on a spring follow its rectangle only.</para>
+/// engine's own paste prompt), ask what a script's prompt() does (it's given null), or say which of the matches Find
+/// shows (its count is the page's text, read by a script). The page's rounded corners, fade and move on a spring
+/// follow its rectangle only.</para>
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("macos")]
 internal sealed class CocoaWebViews(CocoaWindow window) : IWebViewHost

@@ -19,6 +19,10 @@ public sealed class MacWindowTests
         await Assert.That(await Run("PagesApp")).IsEqualTo("gone, gone, gone; gone, gone, gone");
 
     [Test]
+    public async Task APagesScriptIsAnsweredByThePerson() =>
+        await Assert.That(await Run("PageAsksApp")).IsEqualTo("answered true");
+
+    [Test]
     public async Task AClosedWindowsLayerIsLetGoOf() =>
         await Assert.That(await Run("SecondWindowApp")).IsEqualTo("gone");
 
