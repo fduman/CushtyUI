@@ -22,6 +22,7 @@ internal static partial class MacCases
             nameof(LockedApp) => new LockedApp(),
             nameof(HiddenApp) => new HiddenApp(),
             nameof(HiddenAgainApp) => new HiddenAgainApp(),
+            nameof(FileFieldApp) => new FileFieldApp(),
             nameof(HiddenFullScreenApp) => new HiddenFullScreenApp(),
             _ => throw new ArgumentException($"no case {name}"),
         };
@@ -316,6 +317,40 @@ internal static partial class MacCases
             await Task.Delay(1500);
             await Count();
             Note(Window.IsVisible && dialog.IsVisible ? "seen" : "unseen");
+            Quit();
+        }
+    }
+
+    // A page whose file field is clicked, and the panel it asks for cancelled a second after.
+    private sealed partial class FileFieldApp : CaseApp
+    {
+        private const string Html = "<input type=file oncancel='document.title = \"cancelled\"'>";
+        private readonly WebViewState _page = new();
+        private string _seen = "";
+
+        public FileFieldApp()
+        {
+            _page.ShowHtml(Html);
+            Post(ClickCommand);
+        }
+
+        public override string Answer() => _seen;
+
+        protected override void Render() => WebView(_page).Width(300).Height(200);
+
+        [Command]
+        private async void Click()
+        {
+            await Task.Delay(2000);
+            MacObject.CancelDialog(1);
+            double clicked = Now;
+            _page.RunScript("document.querySelector('input').click()");
+            while (_page.Title.Length == 0 && Now - clicked < 5)
+            {
+                await Task.Delay(50);
+            }
+
+            _seen = $"{_page.Title} {(Now - clicked > 0.8 ? "by the person" : "unasked")}";
             Quit();
         }
     }
