@@ -484,6 +484,7 @@ internal sealed unsafe partial class CocoaAccessibilityBridge
         public static readonly nint Decrement = Objc.Sel("accessibilityPerformDecrement");
         public static readonly nint SetValue = Objc.Sel("setAccessibilityValue:");
         public static readonly nint SetFocused = Objc.Sel("setAccessibilityFocused:");
+        public static readonly nint Expanded = Objc.Sel("isAccessibilityExpanded");
         public static readonly nint SetExpanded = Objc.Sel("setAccessibilityExpanded:");
         public static readonly nint SetSelection = Objc.Sel("setAccessibilitySelectedTextRange:");
     }
@@ -516,6 +517,11 @@ internal sealed unsafe partial class CocoaAccessibilityBridge
         if (selector == Asked.SetFocused)
         {
             return node.Is(SemanticState.Focusable);
+        }
+
+        if (selector == Asked.Expanded)
+        {
+            return node.Is(SemanticState.Expandable); // or VoiceOver calls anything "collapsed"
         }
 
         if (selector == Asked.SetExpanded)
