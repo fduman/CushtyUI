@@ -59,6 +59,15 @@ internal sealed class WindowSemantics : ISemanticTree, ISemanticActions, IWindow
         return id;
     }
 
+    /// <summary>The window an element is in and its visual id there; null for one no longer known.</summary>
+    internal (AppWindow Window, int Local)? InWindow(int id) =>
+        _given.TryGetValue(id, out (AppWindow Window, int Local, uint Made) given) ? (given.Window, given.Local) : null;
+
+    /// <summary>The id of the element with a visual id in a window, or -1 for one not given an id.</summary>
+    internal static int IdOf(AppWindow window, int local) =>
+        window.App.SemanticTree is { } tree
+        && window.AccessibleIds.TryGetValue((local, tree.Identity(local)), out int id) ? id : -1;
+
     // The window's ids for elements no longer in its tree are forgotten.
     private void ForgetGone(AppWindow window, ISemanticTree tree)
     {

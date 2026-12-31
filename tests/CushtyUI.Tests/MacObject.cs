@@ -32,6 +32,43 @@ internal sealed unsafe partial class MacObject
     public static MacObject At(nint address) => new(address);
 
     /// <summary>
+    /// What the element VoiceOver finds the first page in is called, each up to the window holding the next, and
+    /// whether the point at the page's middle is something of its own rather than an element of the app's.
+    /// </summary>
+    public static string ReadPage()
+    {
+        nint pool = Objc.PoolPush();
+        nint main = Objc.Send(Objc.Send(CocoaApp.App, Objc.Sel("windows")), Objc.Sel("firstObject"));
+        nint content = Objc.Send(main, Objc.Sel("contentView"));
+        nint page = Find(content, Objc.Class("CushtyWebView"));
+        int steps = 0;
+        nint child = page;
+        while (child != content && child != 0)
+        {
+            nint parent = Objc.Send(child, Objc.Sel("accessibilityParent"));
+            nint children = parent == 0 ? 0 : Objc.Send(parent, Objc.Sel("accessibilityChildren"));
+            bool held = children != 0 && Objc.SendBool(children, Objc.Sel("containsObject:"), child);
+            child = held ? parent : 0;
+            steps++;
+        }
+
+        nint holder = Objc.Send(page, Objc.Sel("accessibilityParent"));
+        string name = holder == 0 ? "" : Objc.Text(Objc.Send(holder, Objc.Sel("accessibilityLabel")));
+        NSRect bounds = Objc.SendRect(page, Sels.Bounds);
+        NSRect inWindow = Objc.SendRect(page, Objc.Sel("convertRect:toView:"), bounds, 0);
+        NSRect onScreen = Objc.SendRect(main, Objc.Sel("convertRectToScreen:"), inWindow);
+        var middle = new NSPoint(onScreen.X + (onScreen.Width / 2), onScreen.Y + (onScreen.Height / 2));
+        var hitTest = (delegate* unmanaged<nint, nint, NSPoint, nint>)Objc.SendAddress;
+        nint hit = hitTest(content, Objc.Sel("accessibilityHitTest:"), middle);
+        nint owner = Objc.Send(hit, Objc.Sel("class"));
+        string type = Objc.Text(Objc.Send(owner, Objc.Sel("description")));
+        bool ofTheApp = hit != page && type.StartsWith("Cushty", StringComparison.Ordinal);
+        Objc.PoolPop(pool);
+        string reached = child != content ? $"lost at step {steps}" : steps > 1 ? $"in {name}" : "beside it";
+        return $"{reached}, {(ofTheApp ? type : "hit")}";
+    }
+
+    /// <summary>
     /// The first view of the class in the app's first window, or what it has under <paramref name="property"/>.
     /// </summary>
     public static MacObject Of(string type, string? property = null)

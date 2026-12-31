@@ -297,6 +297,40 @@ internal sealed unsafe partial class CocoaAccessibilityBridge : ICocoaAccessibil
         return root < 0 ? 0 : ChildrenOf(root);
     }
 
+    // A page knows its element by the visual id in its own window; the tree here has every window's, numbered anew.
+    public nint Element(CocoaWindow window, int visual)
+    {
+        Snapshot snapshot = Current;
+        foreach (DesktopWindow open in _windows ?? [])
+        {
+            if (open.Window == window)
+            {
+                int id = WindowSemantics.IdOf(open.Handle, visual);
+                return snapshot.TryGet(id, out _) ? ElementFor(id) : 0;
+            }
+        }
+
+        return 0;
+    }
+
+    private nint PageAt(int visualId)
+    {
+        if ((_tree as WindowSemantics)?.InWindow(visualId) is not { } element)
+        {
+            return 0;
+        }
+
+        foreach (DesktopWindow open in _windows ?? [])
+        {
+            if (open.Handle == element.Window && open.Window is CocoaWindow window)
+            {
+                return CocoaWebView.ReadAt(window, element.Local);
+            }
+        }
+
+        return 0;
+    }
+
     public nint Focused(CocoaWindow window)
     {
         int root = RootOf(window);
@@ -356,7 +390,11 @@ internal sealed unsafe partial class CocoaAccessibilityBridge : ICocoaAccessibil
 
         if (count == 0)
         {
-            return Objc.Send(Objc.Class("NSArray"), Objc.Sel("array"));
+            // A web page answers for what it holds itself.
+            nint page = PageAt(snapshot.Nodes[index].VisualId);
+            return page != 0
+                ? Objc.Send(Objc.Class("NSArray"), Sels.ArrayWithObject, page)
+                : Objc.Send(Objc.Class("NSArray"), Objc.Sel("array"));
         }
 
         nint[] objects = new nint[count];

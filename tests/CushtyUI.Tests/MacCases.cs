@@ -13,6 +13,7 @@ internal static partial class MacCases
         CaseApp app = name switch
         {
             nameof(PagesApp) => new PagesApp(),
+            nameof(ReadPageApp) => new ReadPageApp(),
             nameof(SecondWindowApp) => new SecondWindowApp(),
             nameof(TerminatedApp) => new TerminatedApp(),
             nameof(BackgroundApp) => new BackgroundApp(),
@@ -32,6 +33,39 @@ internal static partial class MacCases
     internal abstract class CaseApp : App
     {
         public abstract string Answer();
+    }
+
+    // A page and a button, as VoiceOver finds them: in the page's element, and under a point of the page.
+    private sealed partial class ReadPageApp : CaseApp
+    {
+        private readonly WebViewState _page = new();
+        private string _seen = "";
+
+        public ReadPageApp()
+        {
+            _page.ShowHtml("<p style='font-size: 80px'>A page</p>");
+            Post(ReadCommand);
+        }
+
+        public override string Answer() => _seen;
+
+        protected override void Render()
+        {
+            // In a box VoiceOver isn't told of, so an element's number there isn't its visual id.
+            using (Column())
+            {
+                WebView(_page).Width(300).Height(200);
+                Button("Below", ReadCommand);
+            }
+        }
+
+        [Command]
+        private async void Read()
+        {
+            await Task.Delay(2000);
+            _seen = MacObject.ReadPage();
+            Quit();
+        }
     }
 
     // Two pages one after the other, the first shown by the app's first render.
