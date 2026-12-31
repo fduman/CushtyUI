@@ -28,6 +28,45 @@ internal sealed unsafe partial class MacObject
         }
     }
 
+    /// <summary>Answers the dialog that is up in so many seconds with its first button.</summary>
+    public static void AgreeToDialog(double after)
+    {
+        nint pool = Objc.PoolPush();
+        if (s_person == 0)
+        {
+            nint type = Objc.NewClass("NSObject", "CushtyTestPerson");
+            Objc.AddMethod(type, "agree", (delegate* unmanaged<nint, nint, void>)&Agree, "v@:");
+            Objc.Register(type);
+            s_person = Objc.Send(Objc.Send(type, Sels.Alloc), Sels.Init);
+        }
+
+        nint modes = Objc.Send(
+            Objc.Class("NSArray"), Sels.ArrayWithObject, Objc.String("NSModalPanelRunLoopMode"));
+        var perform = (delegate* unmanaged<nint, nint, nint, nint, double, nint, void>)Objc.SendAddress;
+        perform(s_person, Objc.Sel("performSelector:withObject:afterDelay:inModes:"), Objc.Sel("agree"), 0, after,
+            modes);
+        Objc.PoolPop(pool);
+    }
+
+    private static nint s_person;
+
+    [UnmanagedCallersOnly]
+    private static void Agree(nint self, nint selector)
+    {
+        const nint FirstButton = 1000; // NSAlertFirstButtonReturn
+        Objc.Call(CocoaApp.App, Objc.Sel("stopModalWithCode:"), FirstButton);
+
+        // Asked from a timer, the dialog's loop ends only as it takes its next event.
+        const nint ApplicationDefined = 15;
+        var make = (delegate* unmanaged<nint, nint, nint, NSPoint, nint, double, nint, nint, short, nint, nint, nint>)
+            Objc.SendAddress;
+        nint next = make(
+            Objc.Class("NSEvent"),
+            Objc.Sel("otherEventWithType:location:modifierFlags:timestamp:windowNumber:context:subtype:data1:data2:"),
+            ApplicationDefined, default, 0, 0, 0, 0, 0, 0, 0);
+        Objc.Call(CocoaApp.App, Sels.PostEvent, next, 1);
+    }
+
     /// <summary>The object at an address the app has.</summary>
     public static MacObject At(nint address) => new(address);
 

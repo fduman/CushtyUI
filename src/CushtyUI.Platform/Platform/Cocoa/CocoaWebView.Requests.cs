@@ -17,6 +17,10 @@ internal sealed unsafe partial class CocoaWebView
     {
         Objc.AddMethod(type, "webView:didReceiveAuthenticationChallenge:completionHandler:",
             (delegate* unmanaged<nint, nint, nint, nint, nint, void>)&Challenged, "v@:@@@?");
+        Objc.AddMethod(type, "webView:runJavaScriptAlertPanelWithMessage:initiatedByFrame:completionHandler:",
+            (delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&AlertAsked, "v@:@@@@?");
+        Objc.AddMethod(type, "webView:runJavaScriptConfirmPanelWithMessage:initiatedByFrame:completionHandler:",
+            (delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&ConfirmAsked, "v@:@@@@?");
         Objc.AddMethod(type, "webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
             (delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, void>)&MediaAsked, "v@:@@@q@?");
         Objc.AddMethod(type, "webView:navigationAction:didBecomeDownload:",
@@ -141,6 +145,62 @@ internal sealed unsafe partial class CocoaWebView
             Objc.PoolPop(pool);
         }));
         page.Tell(NativeViewNews.Changed);
+    }
+
+    // ---- A script's alert() and confirm() --------------------------------------------------------------------------
+
+    [UnmanagedCallersOnly]
+    private static void AlertAsked(nint self, nint selector, nint webView, nint message, nint frame, nint handler) =>
+        AskPerson(self, message, frame, handler, canRefuse: false);
+
+    [UnmanagedCallersOnly]
+    private static void ConfirmAsked(nint self, nint selector, nint webView, nint message, nint frame, nint handler) =>
+        AskPerson(self, message, frame, handler, canRefuse: true);
+
+    // The page waits for the answer; the dialog comes from the next wait, as the app's own do. An alert's handler
+    // takes no answer, and lets the one it's given go.
+    private static void AskPerson(nint self, nint message, nint frame, nint handler, bool canRefuse)
+    {
+        if (Of(self) is not { } page)
+        {
+            CocoaBlocks.Answer(handler, 0);
+            return;
+        }
+
+        string text = Objc.Text(message);
+        string site = Objc.Text(Objc.Send(Objc.Send(frame, Sel("securityOrigin")), Sel("host")));
+        nint held = page.Wait(handler, waiting => CocoaBlocks.Answer(waiting, 0));
+        CocoaApp.RunSoon(() => page.ShowAlert(held, site.Length > 0 ? site : CocoaApp.AppName, text, canRefuse));
+    }
+
+    // Headed by the site that asks, so that a page's words aren't taken for the app's.
+    private void ShowAlert(nint held, string site, string text, bool canRefuse)
+    {
+        if (!_waiting.ContainsKey(held))
+        {
+            return; // the page went first
+        }
+
+        nint pool = Objc.PoolPush();
+        nint alert = Objc.Send(Objc.Send(Objc.Class("NSAlert"), Sels.Alloc), Sels.Init);
+        Objc.Call(alert, Sel("setMessageText:"), Objc.String(site));
+        Objc.Call(alert, Sel("setInformativeText:"), Objc.String(text));
+        _ = Objc.Send(alert, Sel("addButtonWithTitle:"), Objc.String("OK"));
+        if (canRefuse)
+        {
+            _ = Objc.Send(alert, Sel("addButtonWithTitle:"), Objc.String("Cancel"));
+        }
+
+        const nint First = 1000; // NSAlertFirstButtonReturn: OK
+        bool agreed = Objc.Send(alert, Sel("runModal")) == First;
+        if (Answered(held))
+        {
+            CocoaBlocks.Answer(held, agreed ? 1 : 0);
+            LetGo(held);
+        }
+
+        Objc.Release(ref alert);
+        Objc.PoolPop(pool);
     }
 
     // ---- The camera and the microphone ---------------------------------------------------------------------------
