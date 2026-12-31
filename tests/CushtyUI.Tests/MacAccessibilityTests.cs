@@ -77,6 +77,7 @@ public class MacAccessibilityTests
             await Assert.That(Allowed(wifi, "accessibilityPerformIncrement")).IsFalse();
             await Assert.That(Allowed(name, "setAccessibilityValue:")).IsTrue();
             await Assert.That(Allowed(title, "setAccessibilityValue:")).IsFalse();
+            await Assert.That(Allowed(title, "isAccessibilityExpanded")).IsFalse(); // or it's said to be collapsed
 
             // The tree: the window's children are its elements, each one's parent the element it's in.
             int root = Array.FindIndex(snapshot.Nodes, node => node.Parent < 0);
