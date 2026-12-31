@@ -19,6 +19,8 @@ internal sealed unsafe partial class CocoaWebView
             (delegate* unmanaged<nint, nint, nint, nint, nint, void>)&Challenged, "v@:@@@?");
         Objc.AddMethod(type, "webView:requestMediaCapturePermissionForOrigin:initiatedByFrame:type:decisionHandler:",
             (delegate* unmanaged<nint, nint, nint, nint, nint, nint, nint, void>)&MediaAsked, "v@:@@@q@?");
+        Objc.AddMethod(type, "webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:",
+            (delegate* unmanaged<nint, nint, nint, nint, nint, nint, void>)&FilesAsked, "v@:@@@@?");
         Objc.AddMethod(type, "webView:navigationAction:didBecomeDownload:",
             (delegate* unmanaged<nint, nint, nint, nint, nint, void>)&BecameDownload, "v@:@@@");
         Objc.AddMethod(type, "webView:navigationResponse:didBecomeDownload:",
@@ -191,6 +193,48 @@ internal sealed unsafe partial class CocoaWebView
             }
         }));
         page.Tell(NativeViewNews.Changed);
+    }
+
+    // ---- Files -----------------------------------------------------------------------------------------------------
+
+    // A page's file field, clicked: the system's panel, from the next wait as the app's own dialogs are.
+    [UnmanagedCallersOnly]
+    private static void FilesAsked(
+        nint self, nint selector, nint webView, nint parameters, nint frame, nint handler)
+    {
+        if (Of(self) is not { } page)
+        {
+            CocoaBlocks.Answer(handler, 0);
+            return;
+        }
+
+        bool many = Objc.SendBool(parameters, Sel("allowsMultipleSelection"));
+        bool folders = Objc.SendBool(parameters, Sel("allowsDirectories"));
+        nint held = page.Wait(handler, waiting => CocoaBlocks.Answer(waiting, 0));
+        CocoaApp.RunSoon(() => page.ChooseFiles(held, many, folders));
+    }
+
+    private void ChooseFiles(nint held, bool many, bool folders)
+    {
+        if (!_waiting.ContainsKey(held))
+        {
+            return; // the page went first
+        }
+
+        nint pool = Objc.PoolPush();
+        nint panel = Objc.Send(Objc.Class("NSOpenPanel"), Sel("openPanel"));
+        Objc.Call(panel, Sel("setCanChooseFiles:"), 1);
+        Objc.Call(panel, Sel("setCanChooseDirectories:"), folders ? 1 : 0);
+        Objc.Call(panel, Sel("setAllowsMultipleSelection:"), many ? 1 : 0);
+        const nint Ok = 1; // NSModalResponseOK
+        bool chosen = Objc.Send(panel, Sel("runModal")) == Ok;
+        if (Answered(held))
+        {
+            CocoaBlocks.Answer(held, chosen ? Objc.Send(panel, Sel("URLs")) : 0);
+            LetGo(held);
+        }
+
+        Objc.PoolPop(pool);
     }
 
     // ---- Downloads -----------------------------------------------------------------------------------------------

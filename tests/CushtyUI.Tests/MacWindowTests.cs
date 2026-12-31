@@ -47,6 +47,10 @@ public sealed class MacWindowTests
         await Assert.That(await Run("HiddenAgainApp")).IsEqualTo("given back, given back, given back");
 
     [Test]
+    public async Task APagesFileFieldAsksForAFile() =>
+        await Assert.That(await Run("FileFieldApp")).IsEqualTo("cancelled by the person");
+
+    [Test]
     public async Task AFullScreenWindowIsHiddenOutOfItsSpaceAndShownInOne() =>
         await Assert.That(await Run("HiddenFullScreenApp"))
             .IsEqualTo("FullScreen, still, unseen, drawn, FullScreen");
