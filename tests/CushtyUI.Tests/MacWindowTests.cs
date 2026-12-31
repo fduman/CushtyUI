@@ -15,6 +15,10 @@ public sealed class MacWindowTests
     }
 
     [Test]
+    public async Task VoiceOverFindsAWebPageInItsWindow() =>
+        await Assert.That(await Run("ReadPageApp")).IsEqualTo("in Web page, hit");
+
+    [Test]
     public async Task AClosedPageAndTheLayerOverItAreLetGoOf() =>
         await Assert.That(await Run("PagesApp")).IsEqualTo("gone, gone, gone; gone, gone, gone");
 

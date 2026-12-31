@@ -19,6 +19,7 @@ internal sealed unsafe partial class CocoaWebView : IWebView
     private readonly CocoaWindow _window;
     private readonly IWebViewEvents _events;
     private readonly WebViewSettings _settings;
+    private int _visual;
     private nint _webView, _clip, _delegate, _before, _after;
     private INativeViewSite? _site;
     private NativeViewNews _news;
@@ -72,6 +73,39 @@ internal sealed unsafe partial class CocoaWebView : IWebView
     private static CocoaWebView? Of(nint self) => ByObject.GetValueOrDefault(self);
 
     private static nint Sel(string name) => Objc.Sel(name);
+
+    private nint Read => _visible && !_underModal ? _webView : 0;
+
+    /// <summary>The page VoiceOver reads in a view of the window's; 0 for another view, or a page not to be reached.
+    /// </summary>
+    internal static nint ReadIn(nint view) => Of(view)?.Read ?? 0;
+
+    /// <summary>The page VoiceOver reads in the place of a window's element; 0 for none.</summary>
+    internal static nint ReadAt(CocoaWindow window, int visual)
+    {
+        foreach (CocoaWebView page in ByObject.Values)
+        {
+            if (page._window == window && page._visual == visual)
+            {
+                return page.Read;
+            }
+        }
+
+        return 0;
+    }
+
+    // The element it's in the place of, which has it as its child.
+    [UnmanagedCallersOnly]
+    private static nint ReadFrom(nint self, nint selector)
+    {
+        if (Of(self) is not { } page)
+        {
+            return 0;
+        }
+
+        nint element = CocoaWindow.Accessibility?.Element(page._window, page._visual) ?? 0;
+        return element != 0 ? element : page._window.View;
+    }
 
     private void Make()
     {
@@ -186,6 +220,7 @@ internal sealed unsafe partial class CocoaWebView : IWebView
 
     public void Place(int visual, RectF bounds, RectF shown, ReadOnlySpan<RectF> covers, bool visible)
     {
+        _visual = visual;
         _placedAt = new Vector2(bounds.X, bounds.Y);
         bool showing = visible && !_closed && shown.Width >= 1 && shown.Height >= 1;
         if (!showing)
@@ -469,6 +504,7 @@ internal sealed unsafe partial class CocoaWebView : IWebView
             type, "willOpenMenu:withEvent:", (delegate* unmanaged<nint, nint, nint, nint, void>)&WillOpenMenu, "v@:@@");
         Objc.AddMethod(type, "becomeFirstResponder", (delegate* unmanaged<nint, nint, byte>)&BecameFocused, "c@:");
         Objc.AddMethod(type, "acceptsFirstMouse:", (delegate* unmanaged<nint, nint, nint, byte>)&Yes, "c@:@");
+        Objc.AddMethod(type, "accessibilityParent", (delegate* unmanaged<nint, nint, nint>)&ReadFrom, "@@:");
         Objc.Register(type);
         return s_viewClass = type;
     }

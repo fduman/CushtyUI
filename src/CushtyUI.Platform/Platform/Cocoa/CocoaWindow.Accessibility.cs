@@ -17,6 +17,9 @@ internal interface ICocoaAccessibility
     /// <summary>The deepest element at a point in the view (points from its top-left), or 0 for none.</summary>
     nint HitTest(CocoaWindow window, double x, double y);
 
+    /// <summary>The element with a visual id in the window, or 0 for one no longer there.</summary>
+    nint Element(CocoaWindow window, int visual);
+
     /// <summary>What the window's content is called: its title.</summary>
     string Label(CocoaWindow window);
 }
@@ -113,7 +116,34 @@ internal sealed unsafe partial class CocoaWindow
         }
 
         (double x, double y) = window.FromScreen(point.X, point.Y);
+        nint inPage = window.Layers == null ? 0 : HitPage(self, point, new NSPoint(x, y));
+        if (inPage != 0)
+        {
+            return inPage;
+        }
+
         nint hit = answerer.HitTest(window, x, y);
         return hit != 0 ? hit : self;
+    }
+
+    // What a web page has at a point, or the page where it names nothing, if it's shown there with nothing of the
+    // app's over it; 0 for no page.
+    private static nint HitPage(nint view, NSPoint onScreen, NSPoint inView)
+    {
+        nint views = Objc.Send(view, Objc.Sel("subviews"));
+        nint count = Objc.Send(views, Sels.Count);
+        var hitView = (delegate* unmanaged<nint, nint, NSPoint, nint>)Objc.SendAddress;
+        for (nint i = 0; i < count; i++)
+        {
+            nint clip = Objc.Send(views, Sels.ObjectAtIndex, i);
+            nint page = CocoaWebView.ReadIn(clip);
+            if (page != 0 && hitView(clip, Objc.Sel("hitTest:"), inView) != 0)
+            {
+                nint hit = hitView(page, Objc.Sel("accessibilityHitTest:"), onScreen);
+                return hit != 0 ? hit : page;
+            }
+        }
+
+        return 0;
     }
 }
